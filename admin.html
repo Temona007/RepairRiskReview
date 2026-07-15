@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin · Repair Risk Review</title>
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <div id="topbar"></div>
+      <main class="main">
+        <div class="page-header">
+          <h1>Admin</h1>
+          <p>Lead records, demo data foundation, and basic management.</p>
+        </div>
+
+        <div class="stats-row" id="stats"></div>
+
+        <div class="grid-2">
+          <section class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem">
+              <h3 style="margin: 0">All lead records</h3>
+              <div style="display: flex; gap: 0.5rem">
+                <button class="btn btn-sm btn-secondary" type="button" id="exportBtn">Export JSON</button>
+                <button class="btn btn-sm btn-secondary" type="button" id="clearBtn">Clear leads</button>
+              </div>
+            </div>
+            <div id="table"></div>
+          </section>
+
+          <section class="card">
+            <h3>Core data foundation (demo)</h3>
+            <table class="spec-table">
+              <tr><td>Omega class guide</td><td>A–E multipliers loaded</td></tr>
+              <tr><td>Repair / mileage / cost library</td><td id="repairCount"></td></tr>
+              <tr><td>VIN specifications</td><td id="vinCount"></td></tr>
+              <tr><td>ZIP climate mapping</td><td id="zipCount"></td></tr>
+              <tr><td>Vehicle imagery</td><td>SVG demo placeholders</td></tr>
+            </table>
+            <h3 style="margin-top: 1.5rem">Demo VINs</h3>
+            <ul id="vinList" style="list-style: none; font-size: 0.88rem"></ul>
+            <p class="admin-note">
+              Storage is localStorage for this MVP. Swap to a real DB / CRM API in a later phase.
+            </p>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <script src="js/data.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+      const session = requireAuth();
+      if (!session) throw new Error("redirect");
+      document.getElementById("topbar").innerHTML = renderTopbar("admin");
+
+      function refresh() {
+        const leads = getLeads();
+        const high = leads.filter((l) => l.riskLevel === "HIGH").length;
+        const exposure = leads.reduce((s, l) => s + (l.exposure24 || 0), 0);
+        document.getElementById("stats").innerHTML = `
+          <div class="stat-card"><div class="label">Leads</div><div class="value">${leads.length}</div></div>
+          <div class="stat-card"><div class="label">High risk</div><div class="value">${high}</div></div>
+          <div class="stat-card"><div class="label">Σ 24-mo exposure</div><div class="value">$${exposure.toLocaleString()}</div></div>
+        `;
+
+        const table = document.getElementById("table");
+        if (!leads.length) {
+          table.innerHTML = `<div class="empty-state">No leads stored yet.</div>`;
+        } else {
+          table.innerHTML = `
+            <table class="leads-table">
+              <thead>
+                <tr>
+                  <th>Created</th>
+                  <th>Contact</th>
+                  <th>Vehicle</th>
+                  <th>Risk</th>
+                  <th>Class</th>
+                  <th>Next action</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${leads
+                  .map((l) => {
+                    const badge =
+                      l.riskLevel === "HIGH"
+                        ? "badge-high"
+                        : l.riskLevel === "MODERATE"
+                          ? "badge-moderate"
+                          : "badge-low";
+                    return `
+                    <tr>
+                      <td>${new Date(l.createdAt).toLocaleString()}</td>
+                      <td>${l.contactName || "—"}<div style="font-size:.75rem;color:var(--muted)">${l.contactEmail || ""}</div></td>
+                      <td>${l.vehicle}</td>
+                      <td><span class="badge ${badge}">${l.riskLevel} ${l.riskScore}</span></td>
+                      <td>${l.omegaClass}</td>
+                      <td style="font-size:.8rem">${l.crm?.nextAction || "—"}</td>
+                      <td><button class="btn btn-sm btn-ghost" data-id="${l.id}" type="button">Open</button></td>
+                    </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>`;
+          table.querySelectorAll("[data-id]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const lead = getLeads().find((x) => x.id === btn.dataset.id);
+              if (!lead) return;
+              saveCurrentReport(lead.report);
+              window.location.href = "report.html";
+            });
+          });
+        }
+      }
+
+      document.getElementById("repairCount").textContent = `${REPAIR_LIBRARY.length} components`;
+      document.getElementById("vinCount").textContent = `${Object.keys(VEHICLE_DB).length} seeded VINs`;
+      document.getElementById("zipCount").textContent = `${Object.keys(ZIP_CLIMATE).length} ZIP zones`;
+      document.getElementById("vinList").innerHTML = getDemoVins()
+        .map((v) => `<li style="padding:.4rem 0;border-bottom:1px solid var(--border)"><code>${v.vin}</code> — ${v.label}</li>`)
+        .join("");
+
+      document.getElementById("exportBtn").addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(getLeads(), null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `rrr-leads-${Date.now()}.json`;
+        a.click();
+        showToast("Leads exported");
+      });
+
+      document.getElementById("clearBtn").addEventListener("click", () => {
+        if (!confirm("Clear all lead records from this browser?")) return;
+        localStorage.removeItem(LEADS_KEY);
+        refresh();
+        showToast("Leads cleared");
+      });
+
+      refresh();
+    </script>
+  </body>
+</html>

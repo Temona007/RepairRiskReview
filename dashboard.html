@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard · Repair Risk Review</title>
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell" id="app">
+      <div id="topbar"></div>
+      <main class="main">
+        <div class="page-header">
+          <h1>Business dashboard</h1>
+          <p>Generate a personalized Repair Risk Review from VIN or vehicle details.</p>
+        </div>
+
+        <div class="stats-row" id="statsRow"></div>
+
+        <div class="grid-2">
+          <section class="card">
+            <h3>New Repair Risk Review</h3>
+            <form id="lookupForm">
+              <div class="lookup-row">
+                <div class="form-group" style="margin: 0">
+                  <label for="vin">VIN</label>
+                  <input id="vin" name="vin" maxlength="17" placeholder="e.g. 2GNAXUEV3L6123456" required />
+                </div>
+                <div class="form-group" style="margin: 0">
+                  <label for="mileage">Mileage</label>
+                  <input id="mileage" name="mileage" type="number" min="0" step="1" placeholder="112450" />
+                </div>
+                <div class="form-group" style="margin: 0">
+                  <label for="zip">ZIP</label>
+                  <input id="zip" name="zip" maxlength="5" placeholder="48304" />
+                </div>
+                <button class="btn btn-primary" type="submit" style="width: auto; white-space: nowrap">
+                  Generate
+                </button>
+              </div>
+            </form>
+            <p style="margin-top: 1rem; font-size: 0.82rem; color: var(--muted)">
+              Quick demos — click to autofill:
+            </p>
+            <div class="quick-vins" id="quickVins"></div>
+          </section>
+
+          <section class="card">
+            <h3>Lead capture (optional)</h3>
+            <div class="form-group">
+              <label for="contactName">Contact name</label>
+              <input id="contactName" placeholder="Walk-in visitor" />
+            </div>
+            <div class="form-group">
+              <label for="contactEmail">Email</label>
+              <input id="contactEmail" type="email" placeholder="visitor@email.com" />
+            </div>
+            <div class="form-group">
+              <label for="contactPhone">Phone</label>
+              <input id="contactPhone" type="tel" placeholder="(555) 010-2000" />
+            </div>
+            <p class="admin-note">Saved with each report as a CRM-ready lead record.</p>
+          </section>
+        </div>
+
+        <section class="card" style="margin-top: 1.25rem; animation-delay: 0.08s">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem">
+            <h3 style="margin: 0">Recent leads</h3>
+            <a class="btn btn-sm btn-secondary" href="admin.html">Open admin</a>
+          </div>
+          <div id="leadsTableWrap"></div>
+        </section>
+      </main>
+    </div>
+
+    <div class="loading-overlay" id="loading">
+      <div class="loader-card">
+        <div class="spinner"></div>
+        <strong>Building Repair Risk Review…</strong>
+        <p style="margin-top: 0.4rem; color: var(--muted); font-size: 0.88rem">
+          Matching Omega class, repairs, climate & VIN specs
+        </p>
+      </div>
+    </div>
+
+    <script src="js/data.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+      const session = requireAuth();
+      if (!session) throw new Error("redirect");
+
+      document.getElementById("topbar").innerHTML = renderTopbar("dashboard");
+
+      function renderStats() {
+        const leads = getLeads();
+        const high = leads.filter((l) => l.riskLevel === "HIGH").length;
+        const avg =
+          leads.length === 0
+            ? "—"
+            : Math.round(leads.reduce((s, l) => s + l.riskScore, 0) / leads.length);
+        document.getElementById("statsRow").innerHTML = `
+          <div class="stat-card"><div class="label">Total leads</div><div class="value">${leads.length}</div></div>
+          <div class="stat-card"><div class="label">High-risk reviews</div><div class="value">${high}</div></div>
+          <div class="stat-card"><div class="label">Avg risk score</div><div class="value">${avg}</div></div>
+        `;
+      }
+
+      function renderLeads() {
+        const leads = getLeads().slice(0, 8);
+        const wrap = document.getElementById("leadsTableWrap");
+        if (!leads.length) {
+          wrap.innerHTML = `<div class="empty-state">No leads yet. Generate your first review above.</div>`;
+          return;
+        }
+        wrap.innerHTML = `
+          <table class="leads-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Vehicle</th>
+                <th>VIN</th>
+                <th>Risk</th>
+                <th>24-mo exposure</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${leads
+                .map((l) => {
+                  const badge =
+                    l.riskLevel === "HIGH"
+                      ? "badge-high"
+                      : l.riskLevel === "MODERATE"
+                        ? "badge-moderate"
+                        : "badge-low";
+                  return `
+                  <tr>
+                    <td>${new Date(l.createdAt).toLocaleDateString()}</td>
+                    <td>${l.vehicle}</td>
+                    <td style="font-family:ui-monospace,monospace;font-size:.78rem">${l.vin}</td>
+                    <td><span class="badge ${badge}">${l.riskLevel} · ${l.riskScore}</span></td>
+                    <td>$${l.exposure24.toLocaleString()}</td>
+                    <td><button class="btn btn-sm btn-ghost" data-id="${l.id}" type="button">View</button></td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        `;
+        wrap.querySelectorAll("[data-id]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const lead = getLeads().find((x) => x.id === btn.dataset.id);
+            if (!lead) return;
+            saveCurrentReport(lead.report);
+            window.location.href = "report.html";
+          });
+        });
+      }
+
+      document.getElementById("quickVins").innerHTML = getDemoVins()
+        .map(
+          (v) =>
+            `<button type="button" class="chip" data-vin="${v.vin}" data-mileage="${v.mileage}" data-zip="${v.zip}">${v.label}</button>`
+        )
+        .join("");
+
+      document.getElementById("quickVins").addEventListener("click", (e) => {
+        const chip = e.target.closest(".chip");
+        if (!chip) return;
+        document.getElementById("vin").value = chip.dataset.vin;
+        document.getElementById("mileage").value = chip.dataset.mileage;
+        document.getElementById("zip").value = chip.dataset.zip;
+      });
+
+      // Prefill first demo VIN for speed
+      const first = getDemoVins()[0];
+      document.getElementById("vin").value = first.vin;
+      document.getElementById("mileage").value = first.mileage;
+      document.getElementById("zip").value = first.zip;
+
+      document.getElementById("lookupForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const vin = document.getElementById("vin").value.trim();
+        const mileage = document.getElementById("mileage").value;
+        const zip = document.getElementById("zip").value.trim();
+        if (vin.length < 11) {
+          showToast("Enter a valid VIN (demo accepts 11–17 characters).");
+          return;
+        }
+        document.getElementById("loading").classList.add("show");
+        setTimeout(() => {
+          const report = computeRiskReport({ vin, mileage, zip });
+          saveLead(report, {
+            name: document.getElementById("contactName").value.trim(),
+            email: document.getElementById("contactEmail").value.trim(),
+            phone: document.getElementById("contactPhone").value.trim(),
+          });
+          saveCurrentReport(report);
+          window.location.href = "report.html";
+        }, 900);
+      });
+
+      renderStats();
+      renderLeads();
+    </script>
+  </body>
+</html>

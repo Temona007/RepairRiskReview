@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Report · Repair Risk Review</title>
+    <link rel="stylesheet" href="css/styles.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <div id="topbar"></div>
+      <main class="main">
+        <div class="report-actions">
+          <a class="btn btn-secondary" href="dashboard.html">← Dashboard</a>
+          <button class="btn btn-primary" type="button" id="btnPdf" style="width: auto">Download PDF</button>
+          <button class="btn btn-secondary" type="button" id="btnCrm" style="width: auto">Copy CRM summary</button>
+          <button class="btn btn-secondary" type="button" id="btnPrint" style="width: auto">Print</button>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 180px; gap: 1.25rem; align-items: start" id="reportLayout">
+          <div id="reportRoot"></div>
+          <aside class="card" style="position: sticky; top: 5rem; text-align: center; animation-delay: 0.1s" id="shareCard">
+            <h3 style="margin-bottom: 0.75rem">Share QR</h3>
+            <img id="qrImg" alt="QR code to this report" width="140" height="140" style="margin: 0 auto; border-radius: 8px" />
+            <p style="font-size: 0.75rem; color: var(--muted); margin-top: 0.75rem">
+              Scan to open this report link (demo URL).
+            </p>
+            <p id="shareUrl" style="font-size: 0.68rem; word-break: break-all; color: var(--slate); margin-top: 0.5rem"></p>
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <script src="js/data.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/report.js"></script>
+    <script>
+      const session = requireAuth();
+      if (!session) throw new Error("redirect");
+      document.getElementById("topbar").innerHTML = renderTopbar("dashboard");
+
+      const report = getCurrentReport();
+      if (!report) {
+        window.location.href = "dashboard.html";
+      } else {
+        document.getElementById("reportRoot").innerHTML = renderReport(report);
+        animateBars();
+        document.title = `${report.vehicle.displayName} · Repair Risk Review`;
+
+        const shareLink = `${location.origin}${location.pathname}?id=${encodeURIComponent(report.reportId)}`;
+        document.getElementById("shareUrl").textContent = shareLink;
+        document.getElementById("qrImg").src = buildQrDataUrl(shareLink);
+      }
+
+      document.getElementById("btnPdf").addEventListener("click", downloadPdf);
+      document.getElementById("btnCrm").addEventListener("click", copyCrmSummary);
+      document.getElementById("btnPrint").addEventListener("click", () => window.print());
+
+      // Responsive: stack QR on small screens
+      const mq = window.matchMedia("(max-width: 900px)");
+      function adapt() {
+        const layout = document.getElementById("reportLayout");
+        if (!layout) return;
+        layout.style.gridTemplateColumns = mq.matches ? "1fr" : "1fr 180px";
+      }
+      adapt();
+      mq.addEventListener("change", adapt);
+    </script>
+  </body>
+</html>
